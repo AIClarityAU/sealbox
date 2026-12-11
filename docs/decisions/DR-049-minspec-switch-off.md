@@ -1,7 +1,7 @@
 ---
 id: DR-049
-status: proposed
-date: 2026-12-12
+status: accepted
+date: 2026-12-11
 tier: T2
 relates_to: []
 tags: [minspec, hooks, switch-off, safety-guards]
@@ -11,13 +11,15 @@ triggered_by: "Founder decision on queue item minoff1211, 2026-12-11: 'first opt
 
 # DR-049: Switch MinSpec's commit-time gates off here, keeping the safety guards, AI review and the root-cause line
 
-> Born `proposed`; the founder accepts it.
+> Accepted: the acceptance takes effect when this pull request is merged.
 
 ## Context
 
 Queue item minoff1211 asked whether to switch most of MinSpec off in the founder's own
 setup and trim the instruction files every session loads. Its recommended option, `a`,
-read verbatim:
+was to keep only the free safety guards and switch everything else off.
+
+Option `a`, verbatim:
 
 > keep only the free safety guards (secret scan, no commits on main, the guard that stops agents writing as you, bot identity, one worktree per session), swapping MinSpec's home-made versions for maintained free tools where one exists, and switch everything else off
 
@@ -33,22 +35,21 @@ Take option `a`, with the founder's additions: AI review and the root-cause line
 - AI review: `.github/workflows/ai-review.yml` and its retry and ready-to-merge workflows.
 - The `Root cause:` line check on `fix:` commits (`.minspec/hooks/commit-msg`, which also
   keeps its deferred-work trailer check).
-- Secret scanning, now the official gitleaks hook in `.pre-commit-config.yaml`.
-- The check that stops commits on `main`, now the pre-commit-hooks `no-commit-to-branch`
-  hook in the same file.
+- Secret scanning, to be done by the official gitleaks hook in `.pre-commit-config.yaml` (to be added by AIClarityAU/sealbox #57).
+- The check that stops commits on `main`, to be done by the pre-commit-hooks
+  `no-commit-to-branch` hook in the same file.
 - The opt-in author-email gate, and the `minspec-validate` CI workflow with
   `.minspec/hooks/validate.py`.
 
-**Dropped** (per the switch-off pull request's own diff).
+**Dropped** (decided here; carried out by AIClarityAU/sealbox #57, not yet landed).
 
-- MinSpec's home-made pre-commit secret scan and protected-branch guard, replaced by the
-  two maintained tools above. `.minspec/hooks/pre-commit` now runs the pre-commit
+- MinSpec's home-made pre-commit secret scan and protected-branch guard, to be replaced by
+  the two maintained tools above. `.minspec/hooks/pre-commit` is to run the pre-commit
   framework when installed and the same two checks directly when not.
 - The spec-frontmatter commit gate (Stage 3 of the old `pre-commit`). CI still checks
   spec and decision frontmatter on every pull request.
 - *MinSpec: Refresh Harness Files* must no longer be run here: it would restore the
   removed gates.
-
 - Note: this repo had no protected-branch guard before; the no-commit-to-branch hook is new here, not a replacement.
 
 ## Consequences
@@ -67,4 +68,4 @@ Take option `a`, with the founder's additions: AI review and the root-cause line
 
 ## Follow-ups (tracked)
 
-- Land the switch itself: AIClarityAU/sealbox #57.
+- Land the switch itself (every "to be" above is unbuilt until it merges): AIClarityAU/sealbox #57.

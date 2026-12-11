@@ -37,9 +37,9 @@ DR-047 answered *where* a truthful per-task model pick may live: not in the Scro
 
 ## [DR-049 — Switch MinSpec's commit-time gates off here, keeping the safety guards, AI review and the root-cause line](DR-049-minspec-switch-off.md)
 
-*Status: proposed · Date: 2026-12-12*
+*Status: accepted · Date: 2026-12-11*
 
-<!-- dr-summary:DR-049 auto=f9f1011b8152 -->
-Queue item minoff1211 asked whether to switch most of MinSpec off in the founder's own setup and trim the instruction files every session loads. Its recommended option, a, read verbatim: The founder's reply, verbatim: "first option, but keep the safety guardrails, ai review and root cause".
+<!-- dr-summary:DR-049 auto=5b4328913839 -->
+Queue item minoff1211 asked whether to switch most of MinSpec off in the founder's own setup and trim the instruction files every session loads. Its recommended option, a, was to keep only the free safety guards and switch everything else off.
 <!-- /dr-summary:DR-049 -->
 <!-- minspec:dr-index:end -->
