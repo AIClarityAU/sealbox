@@ -1,95 +1,108 @@
 #!/usr/bin/env sh
-
-# >>> minspec:managed:pre-commit-hook >>>
-# MinSpec pre-commit gate (DR-037) — editor-independent SDD + secret gates.
-# Runs on EVERY commit (terminal, other editor, AI agent), not just the VS Code path.
-# Bypass: MINSPEC_GATE_OFF=1 git commit ...
+#
+# pre-commit — secret scan + no commit on main (founder decision minoff1211,
+# 2026-12-11: keep only the free safety guards, on maintained tools).
+#
+# The two checks live in .pre-commit-config.yaml (official gitleaks hook,
+# pre-commit-hooks no-commit-to-branch). When the pre-commit framework is
+# installed this hook runs it; when it is not, or it cannot run (offline first
+# use), it runs the same two checks directly. If neither pre-commit nor a local
+# gitleaks can scan, the commit goes through with a visible "secret scan
+# SKIPPED" warning (see the end of this file).
+#
+# Deliberately NOT a MinSpec managed region any more: the same decision
+# uninstalls the MinSpec editor extension, and "MinSpec: Refresh Harness Files"
+# would put the old gates back. Do not run it on this repo.
+# The MinSpec spec-frontmatter gate that used to run here is gone;
+# .minspec/hooks/validate.py stays because the minspec-validate CI workflow
+# still calls it. The root-cause line on fix commits is checked by
+# .minspec/hooks/commit-msg.
+#
+# Skip one check for one commit, as the framework does:
+#   SKIP=gitleaks git commit ...            SKIP=no-commit-to-branch git commit ...
+# Older names still work: MINSPEC_GATE_OFF=1 skips both, MINSPEC_ALLOW_MAIN=1
+# skips the branch check.
 set -u
+pc_failed=0
 
 [ "${MINSPEC_GATE_OFF:-0}" = "1" ] && exit 0
 
-hook_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-repo_root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+# ── Secret scan + no commit on main ──────────────────────────────────────────
+[ "${MINSPEC_ALLOW_MAIN:-0}" = "1" ] && SKIP="${SKIP:+$SKIP,}no-commit-to-branch"
+SKIP="${SKIP:-}"
+export SKIP
 
-# ── Stage 1: secret scan (#244, gitleaks) ────────────────────────────────────
-# gitleaks is the recommended static, offline, read-only scanner. It is OPTIONAL:
-# if it is not installed we warn and continue (graceful degradation) rather than
-# block — a missing optional tool must never wedge a commit.
-if command -v gitleaks >/dev/null 2>&1; then
-  if ! gitleaks protect --staged --redact --no-banner >/dev/null 2>&1; then
-    echo "✗ MinSpec gate: gitleaks found a potential secret in the staged changes." >&2
-    echo "  Review the finding above; remove the secret or add a gitleaks allowlist entry." >&2
-    echo "  Bypass (rare): MINSPEC_GATE_OFF=1 git commit ..." >&2
+skipped() { case ",$SKIP," in *",$1,"*) return 0 ;; esac; return 1; }
+
+# Framework path. Exit codes below were read from pre-commit 4.7.0's source:
+#   0  every hook passed.
+#   1  a hook failed (run() ORs the hooks' results to 0/1), or pre-commit
+#      refused before running hooks (FatalError, e.g. a bad config, or an
+#      unstaged config file). Both refuse the commit.
+#   3  an unexpected exception (error_handler.py). A clone that cannot fetch a
+#      pinned hook repo (offline, first use) raises CalledProcessError from
+#      `git fetch`, which lands here. Repos are cloned and hook envs installed
+#      before any hook runs, so an exit 3 from that step means no hook ran.
+# Only 3 falls through to the direct checks below; any other non-zero exit
+# (130 = Ctrl-C included) refuses. A hook finding exits 1, so it never falls
+# through.
+if command -v pre-commit >/dev/null 2>&1 && [ -f .pre-commit-config.yaml ]; then
+  pre-commit run --config .pre-commit-config.yaml --hook-stage pre-commit
+  pc_rc=$?
+  [ "$pc_rc" -eq 0 ] && exit 0
+  [ "$pc_rc" -ne 3 ] && exit 1
+  pc_failed=1
+  echo "⚠ pre-commit could not run (exit 3); running the same checks directly." >&2
+fi
+
+# ── no-commit-to-branch (main) ───────────────────────────────────────────────
+# Same rule as the maintained hook: any commit on main is refused.
+if ! skipped no-commit-to-branch; then
+  branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+  if [ "$branch" = "main" ]; then
+    echo "✗ refusing to commit on 'main' (push-protected: the commit could not be pushed)." >&2
+    echo "  Move the staged work onto a branch:  git switch -c <branch-name>" >&2
+    echo "  Skip once (rare): SKIP=no-commit-to-branch git commit ..." >&2
     exit 1
   fi
-else
-  echo "⚠ MinSpec gate: gitleaks not installed — secret scan SKIPPED." >&2
-  echo "  Install gitleaks (https://github.com/gitleaks/gitleaks) to gate committed secrets." >&2
 fi
 
-# ── Stage 2: SDD validation (DR-037 detection chain) ─────────────────────────
-# Highest-fidelity validator AVAILABLE wins, but every tier is OPPORTUNISTIC: a
-# tier is used only when it can actually run, otherwise the chain falls through to
-# the next. This is the never-wrong rule — a tier that cannot be reached (the npm
-# validator not yet published/installed, python3 absent) must NEVER brick a commit;
-# it degrades to the always-present shell gate below. Tiers:
-#   Node   — only if @aiclarity/minspec-validator is ALREADY resolvable
-#            (`npx --no-install`, never a network fetch that could E404-block).
-#   python — only if python3 is on PATH and validate.py exists.
-#   shell  — always present; the two pattern-matchable gates, inline below.
-
-# minspec_shell_gate: the always-correct baseline. (1) every staged specs/**/ md
-# file must carry an `id: SPEC-NNN` frontmatter line; (2) flag any staged non-hook
-# file leaking a MinSpec-internal marker (DR-032 egress). Returns non-zero on a
-# fatal (1) violation; the (2) leak is a warning only.
-minspec_shell_gate() {
-  gate_fail=0
-  staged=$(git diff --cached --name-only --diff-filter=ACM)
-  for f in $staged; do
-    case "$f" in
-      specs/*.md)
-        # Frontmatter is the block between the first two `---` fences.
-        if ! git show ":$f" 2>/dev/null | awk '
-          /^---[[:space:]]*$/ { fence++; next }
-          fence==1 && /^id:[[:space:]]*SPEC-[0-9]+/ { found=1 }
-          END { exit(found?0:1) }'; then
-          echo "✗ MinSpec gate: $f missing \`id: SPEC-NNN\` frontmatter." >&2
-          gate_fail=1
-        fi
-        ;;
-    esac
-  done
-  for f in $staged; do
-    case "$f" in
-      .minspec/hooks/*) continue ;;
-    esac
-    if git show ":$f" 2>/dev/null | grep -q 'minspec:managed:'; then
-      echo "⚠ MinSpec gate: $f contains a \`minspec:managed:\` marker outside the hooks dir (possible internal-ref leak, DR-032)." >&2
+# ── gitleaks (staged changes) ────────────────────────────────────────────────
+# `gitleaks git --pre-commit --staged` is the v8.19+ form of the deprecated
+# `gitleaks protect --staged`. A finding exits 3 (set below); any other non-zero
+# exit means gitleaks itself failed (an older version without `git`, a bad
+# config), which is reported as that and still refuses: an unscanned commit
+# must not pass silently.
+if ! skipped gitleaks; then
+  if command -v gitleaks >/dev/null 2>&1; then
+    out="$(gitleaks git --pre-commit --staged --redact --no-banner -v --exit-code 3 2>&1)"
+    gl_rc=$?
+    if [ "$gl_rc" -ne 0 ]; then
+      [ -n "$out" ] && printf '%s\n' "$out" >&2
+      if [ "$gl_rc" -eq 3 ]; then
+        echo "✗ gitleaks found a potential secret in the staged changes." >&2
+        echo "  Remove it, or allowlist a false positive in .gitleaksignore." >&2
+      else
+        echo "✗ gitleaks failed to run (exit $gl_rc), so the staged changes were not scanned." >&2
+        echo "  Needs gitleaks 8.19 or later (gitleaks version), or install pre-commit." >&2
+      fi
+      echo "  Skip once (rare): SKIP=gitleaks git commit ..." >&2
+      exit 1
     fi
-  done
-  if [ "$gate_fail" -ne 0 ]; then
-    echo "" >&2
-    echo "  Fix the errors above before committing." >&2
-    echo "  Bypass (rare): MINSPEC_GATE_OFF=1 git commit ..." >&2
-    return 1
+  else
+    # No scanner could run: pre-commit absent or unable to run (exit 3
+    # above), and no gitleaks on PATH. The commit goes through UNSCANNED with
+    # this warning; it is not refused, so an offline machine is not wedged.
+    # This repo has no CI secret scan (.github/workflows/), so nothing later
+    # catches it: install gitleaks to scan offline.
+    if [ "$pc_failed" -eq 1 ]; then
+      echo "⚠ secret scan SKIPPED: pre-commit could not run and gitleaks is not installed." >&2
+    else
+      echo "⚠ secret scan SKIPPED: neither pre-commit nor gitleaks is installed." >&2
+    fi
+    echo "  The commit is going through UNSCANNED. Install gitleaks (https://github.com/gitleaks/gitleaks)" >&2
+    echo "  to scan offline, or pipx install pre-commit." >&2
   fi
-  return 0
-}
-
-# Node tier — ONLY when the validator is already resolvable (no network fetch).
-if command -v npx >/dev/null 2>&1 \
-   && npx --no-install @aiclarity/minspec-validator --version >/dev/null 2>&1; then
-  npx --no-install @aiclarity/minspec-validator --pre-commit
-  exit $?
 fi
 
-# Python tier — ONLY when python3 + validate.py are present.
-if command -v python3 >/dev/null 2>&1 && [ -f "$hook_dir/validate.py" ]; then
-  python3 "$hook_dir/validate.py" --pre-commit
-  exit $?
-fi
-
-# Shell tier — always present.
-minspec_shell_gate
-exit $?
-# <<< minspec:managed:pre-commit-hook <<<
+exit 0
