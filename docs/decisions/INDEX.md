@@ -34,4 +34,12 @@ Claude Code now ships **Workflow** + **background agents** — orchestrator-side
 <!-- dr-summary:DR-048 auto=7b9459307438 -->
 DR-047 answered *where* a truthful per-task model pick may live: not in the Scrooge proxy behind live Claude Code (any wire-level swap contradicts CC's own per-subagent label — the DR-016 lie), but at the **headless SealBox broker**, where SealBox *is* the orchestrator and there is no live label to contradict. DR-047 left the engine itself unbuilt and named two costly-to-refactor seams: the broker↔Scrooge selection interface, and the per-sub-task disclosure record.
 <!-- /dr-summary:DR-048 -->
+
+## [DR-049 — Switch MinSpec's commit-time gates off here, keeping the safety guards, AI review and the root-cause line](DR-049-minspec-switch-off.md)
+
+*Status: accepted · Date: 2026-12-11*
+
+<!-- dr-summary:DR-049 auto=5b4328913839 -->
+Queue item minoff1211 asked whether to switch most of MinSpec off in the founder's own setup and trim the instruction files every session loads. Its recommended option, a, was to keep only the free safety guards and switch everything else off.
+<!-- /dr-summary:DR-049 -->
 <!-- minspec:dr-index:end -->
