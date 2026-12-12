@@ -6,8 +6,9 @@
 # The two checks live in .pre-commit-config.yaml (official gitleaks hook,
 # pre-commit-hooks no-commit-to-branch). When the pre-commit framework is
 # installed this hook runs it; when it is not, or it cannot run (offline first
-# use), it runs the same two checks directly, so neither guard depends on one
-# optional tool being present.
+# use), it runs the same two checks directly. If neither pre-commit nor a local
+# gitleaks can scan, the commit goes through with a visible "secret scan
+# SKIPPED" warning (see the end of this file).
 #
 # Deliberately NOT a MinSpec managed region any more: the same decision
 # uninstalls the MinSpec editor extension, and "MinSpec: Refresh Harness Files"
@@ -22,6 +23,7 @@
 # Older names still work: MINSPEC_GATE_OFF=1 skips both, MINSPEC_ALLOW_MAIN=1
 # skips the branch check.
 set -u
+pc_failed=0
 
 [ "${MINSPEC_GATE_OFF:-0}" = "1" ] && exit 0
 
@@ -32,16 +34,25 @@ export SKIP
 
 skipped() { case ",$SKIP," in *",$1,"*) return 0 ;; esac; return 1; }
 
-# Framework path. pre-commit exits 1 when a hook fails (a finding: refuse) and
-# 3 when it cannot run at all, e.g. a first run offline that cannot fetch the
-# pinned hook repos. Only the second falls through to the direct checks below,
-# so an offline machine is never wedged and never left unscanned.
+# Framework path. Exit codes below were read from pre-commit 4.7.0's source:
+#   0  every hook passed.
+#   1  a hook failed (run() ORs the hooks' results to 0/1), or pre-commit
+#      refused before running hooks (FatalError, e.g. a bad config, or an
+#      unstaged config file). Both refuse the commit.
+#   3  an unexpected exception (error_handler.py). A clone that cannot fetch a
+#      pinned hook repo (offline, first use) raises CalledProcessError from
+#      `git fetch`, which lands here. Repos are cloned and hook envs installed
+#      before any hook runs, so an exit 3 from that step means no hook ran.
+# Only 3 falls through to the direct checks below; any other non-zero exit
+# (130 = Ctrl-C included) refuses. A hook finding exits 1, so it never falls
+# through.
 if command -v pre-commit >/dev/null 2>&1 && [ -f .pre-commit-config.yaml ]; then
   pre-commit run --config .pre-commit-config.yaml --hook-stage pre-commit
   pc_rc=$?
   [ "$pc_rc" -eq 0 ] && exit 0
-  [ "$pc_rc" -eq 1 ] && exit 1
-  echo "⚠ pre-commit could not run (exit $pc_rc); running the same checks directly." >&2
+  [ "$pc_rc" -ne 3 ] && exit 1
+  pc_failed=1
+  echo "⚠ pre-commit could not run (exit 3); running the same checks directly." >&2
 fi
 
 # ── no-commit-to-branch (main) ───────────────────────────────────────────────
@@ -79,10 +90,18 @@ if ! skipped gitleaks; then
       exit 1
     fi
   else
-    # Visible, never silent. This repo has no CI secret scan, so a machine
-    # without either tool commits unscanned: install one.
-    echo "⚠ secret scan SKIPPED: neither pre-commit nor gitleaks is installed." >&2
-    echo "  Install one: pipx install pre-commit   (or https://github.com/gitleaks/gitleaks)" >&2
+    # No scanner could run: pre-commit absent or unable to run (exit 3
+    # above), and no gitleaks on PATH. The commit goes through UNSCANNED with
+    # this warning; it is not refused, so an offline machine is not wedged.
+    # This repo has no CI secret scan (.github/workflows/), so nothing later
+    # catches it: install gitleaks to scan offline.
+    if [ "$pc_failed" -eq 1 ]; then
+      echo "⚠ secret scan SKIPPED: pre-commit could not run and gitleaks is not installed." >&2
+    else
+      echo "⚠ secret scan SKIPPED: neither pre-commit nor gitleaks is installed." >&2
+    fi
+    echo "  The commit is going through UNSCANNED. Install gitleaks (https://github.com/gitleaks/gitleaks)" >&2
+    echo "  to scan offline, or pipx install pre-commit." >&2
   fi
 fi
 
