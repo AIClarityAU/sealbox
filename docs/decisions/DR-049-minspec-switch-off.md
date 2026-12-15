@@ -69,3 +69,16 @@ Take option `a`, with the founder's additions: AI review and the root-cause line
 ## Follow-ups (tracked)
 
 - Land the switch itself (every "to be" above is unbuilt until it merges): AIClarityAU/sealbox #57.
+
+## Amendment (2026-12-15) - the validate workflow is removed
+
+- **Triggered by:** founder decision on queue item in9136 (2026-12-15), option "Remove the rest (Recommended)", verbatim: "(2) remove the minspec-validate CI workflow from voip and the other kept repos (scroogellm, sealbox), and drop it from required checks if it is one". AIClarityAU/minspec is archived and MinSpec is wound down permanently. Carried out by AIClarityAU/sealbox #59.
+- **What changes in this record.** The `minspec-validate` CI workflow moves from **Kept** to dropped, so CI no longer checks spec and decision frontmatter on pull requests; the Consequences line "caught at pull-request time" no longer holds, and frontmatter is checked by hand when a spec or decision is edited. Under the same decision AIClarityAU/sealbox #59 also removes the `minspec-validate` CI workflow and the `minspec-ci-parity` drift check, the `.claude/commands/minspec-*.md` slash commands and the matching `AGENTS.md` section.
+- **What stays.** The safety guards (gitleaks secret scan, `no-commit-to-branch`, the opt-in author-email gate), AI review and the `Root cause:` check on `fix:` commits stay, per minoff1211 (2026-12-11) and min9123 (2026-12-12). The status of this record is unchanged.
+- **Alternative rejected:** keep the validate workflow as this record originally said. Its validator belongs to an archived, unmaintained project, and the founder chose to remove it.
+- **Known leftovers, not changed here** (this cleanup is limited to the workflows and commands): `.minspec/hooks/validate.py` now has no caller, and the comment in `.minspec/hooks/pre-commit` saying it stays because CI calls it is stale; `.github/workflows/docs-lane.yml` and `ci.yml` comments still list `MinSpec SDD validation` as a required context; `.cursor/rules/spec-kit-commands.mdc` still documents the removed commands.
+
+### Follow-ups (tracked, amendment)
+
+- Drop `MinSpec SDD validation` from the `main` ruleset's required checks (a repository setting, not a file): founder command in AIClarityAU/sealbox #59.
+- The known leftovers above: listed in AIClarityAU/sealbox #59 for the founder; nothing else deferred.
