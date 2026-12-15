@@ -4,7 +4,7 @@ name: docs-lane
 # Option 2 of DR-051's docs-push reconciliation (#575): a docs-only PR that opts
 # into the lane with the `docs-lane` label gets GitHub auto-merge enabled, so it
 # lands on main WITHOUT a manual merge click — while the SAME required checks
-# (lint · test · MinSpec SDD validation · ai-review · ready-to-merge) still gate
+# (lint · test · ai-review · ready-to-merge) still gate
 # it. Nothing is bypassed; it merely merges automatically once green.
 #
 # Hard path-enforcement (what actor-trust bypass could not give): a `docs-lane`

@@ -14,8 +14,7 @@
 # uninstalls the MinSpec editor extension, and "MinSpec: Refresh Harness Files"
 # would put the old gates back. Do not run it on this repo.
 # The MinSpec spec-frontmatter gate that used to run here is gone;
-# .minspec/hooks/validate.py stays because the minspec-validate CI workflow
-# still calls it. The root-cause line on fix commits is checked by
+# .minspec/hooks/validate.py is gone; nothing calls it. The root-cause line on fix commits is checked by
 # .minspec/hooks/commit-msg.
 #
 # Skip one check for one commit, as the framework does:
