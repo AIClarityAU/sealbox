@@ -80,5 +80,5 @@ Take option `a`, with the founder's additions: AI review and the root-cause line
 
 ### Follow-ups (tracked, amendment)
 
-- Drop `MinSpec SDD validation` from the `main` ruleset's required checks (a repository setting, not a file): founder command in AIClarityAU/sealbox #59. **Merge precondition, not a later follow-up:** the ruleset edit runs first, and AIClarityAU/sealbox #59 merges only after it, so no pull request is left waiting on a check that nothing produces. The same edit keeps `ai-review`, `ready-to-merge`, `lint` and `test` required.
+- Drop `MinSpec SDD validation` from the `main` ruleset's required checks (a repository setting, not a file): founder command in AIClarityAU/sealbox #59. **Merge precondition, not a later follow-up:** the ruleset edit runs first, and AIClarityAU/sealbox #59 merges only after it, so no pull request is left waiting on a check that nothing produces. The same edit keeps `ai-review`, `ready-to-merge`, `lint` and `test` required. The founder's command re-reads the ruleset after the edit and refuses to run the merge if `MinSpec SDD validation` is still listed, so the order is enforced by the command, not by memory.
 - The known leftovers above: listed in AIClarityAU/sealbox #59 for the founder; nothing else deferred.
