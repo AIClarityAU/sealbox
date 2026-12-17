@@ -1,7 +1,7 @@
 # ci — the `lint` and `test` required status checks.
 #
-# `main`'s ruleset requires five contexts: `MinSpec SDD validation`,
-# `ready-to-merge`, `ai-review`, `lint`, and `test`. Until this file existed no
+# `main`'s ruleset requires four contexts: `ready-to-merge`, `ai-review`, `lint`,
+# and `test`. Until this file existed no
 # workflow emitted the last two, so they could only ever sit pending and every
 # PR needed an `--admin` bypass to land (#25). A required context with no
 # producing workflow is the worst kind of gate: it never fails visibly, it
